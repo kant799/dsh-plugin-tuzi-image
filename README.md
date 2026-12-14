@@ -1,5 +1,7 @@
 # Tuzi Image Studio for DeepSeek Harness
 
+![showcase](https://github.com/kant799/dsh-plugin-tuzi-image/blob/main/showcas.png?raw=true)
+
 一个面向 DeepSeek Harness（DSH）的兔子 API 图像生成插件。它同时提供：
 
 - 输入框工具栏里的可视化 **图像工作台**；
