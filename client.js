@@ -34,8 +34,13 @@ window.__ModuleLoader__.load({
         promptHeading: '描述画面',
         promptPlaceholder: '例如：雨后的江南小巷，青石板倒映暖黄灯笼，电影感构图，细腻光影…',
         promptHint: '主体 + 场景 + 光线 + 风格，描述越具体越好',
-        promptPasteHint: '可粘贴或拖入图片作参考图',
+        promptPasteHint: '可粘贴或拖入图片，输入 @ 引用工作区图片',
         promptTooLong: '提示词超过 4000 字上限',
+        mentionLoading: '正在查找工作区图片…',
+        mentionEmpty: '没有匹配的工作区图片',
+        mentionHint: '从工作区选择图片并加入参考图',
+        mentionError: '查找图片失败：',
+        mentionLabel: '工作区图片引用',
         settingsHeading: '生成设置',
         aspectLabel: '画幅比例',
         auto: '自动',
@@ -149,8 +154,13 @@ window.__ModuleLoader__.load({
         promptHeading: 'Describe the image',
         promptPlaceholder: 'For example: a rain-washed Jiangnan alley, warm lanterns reflected in wet stone, cinematic composition, fine light and shadow…',
         promptHint: 'Subject + setting + light + style. More specific prompts usually work better.',
-        promptPasteHint: 'Paste or drop images as references',
+        promptPasteHint: 'Paste or drop images, or type @ to pick from the workspace',
         promptTooLong: 'Prompt exceeds the 4,000-character limit',
+        mentionLoading: 'Searching workspace images…',
+        mentionEmpty: 'No matching workspace images',
+        mentionHint: 'Choose a workspace image and add it as a reference',
+        mentionError: 'Could not search images: ',
+        mentionLabel: 'Workspace image mentions',
         settingsHeading: 'Generation settings',
         aspectLabel: 'Aspect ratio',
         auto: 'Auto',
@@ -473,6 +483,17 @@ window.__ModuleLoader__.load({
 .tz-textarea::placeholder,.tz-ref-input::placeholder{color:var(--dsw-alias-label-secondary);opacity:.78}
 .tz-textarea:focus,.tz-ref-input:focus{border-color:var(--dsw-alias-brand-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent)}
 .tz-textarea.tz-drop-active{border-color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,var(--dsw-alias-bg-layer-1));box-shadow:0 0 0 3px color-mix(in srgb,var(--dsw-alias-brand-primary) 18%,transparent)}
+.tz-mention-popover{display:flex;flex-direction:column;gap:2px;max-height:230px;overflow-y:auto;margin-top:6px;padding:5px;border-radius:12px;border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 24%,var(--dsw-alias-border-l2));background:var(--dsw-alias-bg-layer-1);box-shadow:0 12px 30px color-mix(in srgb,var(--dsw-alias-border-l2) 58%,transparent);scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l2) transparent}
+.tz-mention-head{display:flex;align-items:center;gap:6px;padding:4px 7px 5px;font-size:10.5px;line-height:1.45;color:var(--dsw-alias-label-secondary)}
+.tz-mention-head svg{flex:none;color:var(--dsw-alias-brand-primary)}
+.tz-mention-state{display:flex;align-items:center;gap:7px;padding:9px 8px;font-size:11px;line-height:1.45;color:var(--dsw-alias-label-secondary)}
+.tz-mention-item{display:flex;align-items:center;gap:8px;width:100%;min-width:0;padding:6px 7px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;text-align:left;cursor:pointer}
+.tz-mention-item:hover,.tz-mention-item[aria-selected="true"]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,var(--dsw-alias-bg-layer-2))}
+.tz-mention-thumb{width:30px;height:30px;flex:none;border-radius:7px;object-fit:cover;background:var(--dsw-alias-bg-layer-2)}
+.tz-mention-copy{min-width:0;flex:1}
+.tz-mention-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600;line-height:1.35}
+.tz-mention-path{display:block;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:10px;line-height:1.35;color:var(--dsw-alias-label-secondary)}
+.tz-mention-size{flex:none;font-size:10px;line-height:1.35;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .tz-prompt-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:7px}
 .tz-controls{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:15px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2)}
 .tz-control-group{display:flex;flex-direction:column;gap:7px}
@@ -604,6 +625,24 @@ window.__ModuleLoader__.load({
 
     function fileNameFromPath(value) {
       return String(value || '').split(/[\\/]/u).pop() || 'reference'
+    }
+
+    function readMentionToken(value, caret) {
+      const before = String(value || '').slice(0, caret)
+      const at = before.lastIndexOf('@')
+      if (at === -1) return null
+      if (at > 0 && !/\s/u.test(before[at - 1])) return null
+      const query = before.slice(at + 1)
+      if (query.length > 80 || /[\s@]/u.test(query)) return null
+      return { start: at, end: caret, query }
+    }
+
+    function formatFileSize(bytes) {
+      const value = Number(bytes)
+      if (!Number.isFinite(value) || value <= 0) return ''
+      if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`
+      if (value >= 1024) return `${Math.max(1, Math.round(value / 1024))} KB`
+      return `${value} B`
     }
 
     function loadPinnedModelIds() {
@@ -752,6 +791,11 @@ window.__ModuleLoader__.load({
       const [refNotice, setRefNotice] = useState('')
       const [uploadingRefs, setUploadingRefs] = useState(false)
       const [dragActive, setDragActive] = useState(false)
+      const [mention, setMention] = useState(null)
+      const [mentionFiles, setMentionFiles] = useState([])
+      const [mentionLoading, setMentionLoading] = useState(false)
+      const [mentionError, setMentionError] = useState('')
+      const [mentionIndex, setMentionIndex] = useState(0)
       const [busy, setBusy] = useState(false)
       const [elapsed, setElapsed] = useState(0)
       const [stage, setStage] = useState(0)
@@ -764,6 +808,7 @@ window.__ModuleLoader__.load({
       const triggerRef = useRef(null)
       const dialogRef = useRef(null)
       const promptRef = useRef(null)
+      const mentionListRef = useRef(null)
       const fileInputRef = useRef(null)
       const abortRef = useRef(null)
       const initializedRef = useRef(false)
@@ -854,6 +899,9 @@ window.__ModuleLoader__.load({
 
       const close = useCallback(() => {
         abortRef.current?.abort()
+        setMention(null)
+        setMentionFiles([])
+        setMentionError('')
         setOpen(false)
         window.setTimeout(() => triggerRef.current?.focus(), 0)
       }, [])
@@ -963,6 +1011,51 @@ window.__ModuleLoader__.load({
         }
       }, [pinnedIds])
 
+      useEffect(() => {
+        if (!open || !mention || busy || uploadingRefs) {
+          setMentionFiles([])
+          setMentionLoading(false)
+          setMentionError('')
+          return undefined
+        }
+        let cancelled = false
+        const controller = new AbortController()
+        const timer = window.setTimeout(async () => {
+          setMentionLoading(true)
+          setMentionError('')
+          try {
+            const response = await fetch(
+              `/tuzi-image/files?sessionId=${encodeURIComponent(sessionId)}&q=${encodeURIComponent(mention.query)}`,
+              { credentials: 'same-origin', signal: controller.signal },
+            )
+            const payload = await response.json().catch(() => null)
+            if (!response.ok || !payload?.ok) throw new Error(payload?.error?.message || `HTTP ${response.status}`)
+            if (cancelled) return
+            setMentionFiles(Array.isArray(payload.files) ? payload.files : [])
+            setMentionIndex(0)
+          } catch (reason) {
+            if (cancelled || reason?.name === 'AbortError') return
+            setMentionFiles([])
+            setMentionError(reason instanceof Error ? reason.message : String(reason))
+          } finally {
+            if (!cancelled) setMentionLoading(false)
+          }
+        }, 160)
+        return () => {
+          cancelled = true
+          window.clearTimeout(timer)
+          controller.abort()
+        }
+      }, [open, mention, busy, uploadingRefs, sessionId])
+
+      useEffect(() => {
+        if (!mention) return undefined
+        const frame = window.requestAnimationFrame(() => {
+          mentionListRef.current?.scrollIntoView({ block: 'nearest' })
+        })
+        return () => window.cancelAnimationFrame(frame)
+      }, [mention, mentionLoading, mentionFiles.length])
+
       const selectModel = (next) => {
         if (busy) return
         setModelId(next.id)
@@ -1004,6 +1097,59 @@ window.__ModuleLoader__.load({
         }, 0)
       }
 
+      const syncMentionFromTextarea = (element) => {
+        if (!element || busy || uploadingRefs) {
+          setMention(null)
+          return
+        }
+        const next = readMentionToken(element.value, element.selectionStart ?? element.value.length)
+        setMention((previous) => {
+          if (previous === null && next === null) return previous
+          if (previous && next && previous.start === next.start && previous.end === next.end && previous.query === next.query) {
+            return previous
+          }
+          return next
+        })
+      }
+
+      const selectMentionFile = (file) => {
+        if (!file || !mention || busy || uploadingRefs) return
+        setError('')
+        setRefNotice('')
+        let index = references.findIndex((item) => item.path === file.path)
+        if (index === -1) {
+          const limit = Math.min(selected.refs ?? 14, 14)
+          if (references.length >= limit) {
+            setError(t('referenceTooMany'))
+            setMention(null)
+            return
+          }
+          index = references.length
+          setReferences((previous) => [...previous, {
+            path: file.path,
+            previewUrl: fileUrl(sessionId, file.path),
+            name: file.name || fileNameFromPath(file.path),
+          }])
+        }
+        const token = refLabel(index)
+        const nextPrompt = `${prompt.slice(0, mention.start)}${token}${prompt.slice(mention.end)}`
+        setMention(null)
+        setMentionFiles([])
+        setMentionError('')
+        if (nextPrompt.length > 4000) {
+          setError(t('promptTooLong'))
+          return
+        }
+        setPrompt(nextPrompt)
+        window.setTimeout(() => {
+          const element = promptRef.current
+          if (!element) return
+          element.focus()
+          const cursor = mention.start + token.length
+          element.setSelectionRange(cursor, cursor)
+        }, 0)
+      }
+
       const uploadReferenceFile = async (file) => {
         const dataUrl = await new Promise((resolve, reject) => {
           const reader = new FileReader()
@@ -1030,6 +1176,7 @@ window.__ModuleLoader__.load({
         if (busy || uploadingRefs) return
         const files = Array.from(inputFiles || []).filter(Boolean)
         if (files.length === 0) return
+        setMention(null)
         setError('')
         setRefNotice('')
         const limit = Math.min(selected.refs ?? 14, 14)
@@ -1192,6 +1339,9 @@ window.__ModuleLoader__.load({
       const openDialog = () => {
         setError('')
         setAnnouncement('')
+        setMention(null)
+        setMentionFiles([])
+        setMentionError('')
         setOpen(true)
       }
 
@@ -1330,7 +1480,20 @@ window.__ModuleLoader__.load({
                     placeholder: t('promptPlaceholder'),
                     'aria-label': t('promptHeading'),
                     'aria-busy': uploadingRefs,
-                    onChange: (event) => setPrompt(event.target.value),
+                    'aria-autocomplete': 'list',
+                    onChange: (event) => {
+                      setPrompt(event.target.value)
+                      syncMentionFromTextarea(event.target)
+                    },
+                    onClick: (event) => syncMentionFromTextarea(event.currentTarget),
+                    onKeyUp: (event) => {
+                      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+                        syncMentionFromTextarea(event.currentTarget)
+                      }
+                    },
+                    onBlur: () => {
+                      window.setTimeout(() => setMention(null), 160)
+                    },
                     onPaste: onPromptPaste,
                     onDragEnter: (event) => {
                       event.preventDefault()
@@ -1347,9 +1510,76 @@ window.__ModuleLoader__.load({
                       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                         event.preventDefault()
                         generate()
+                        return
+                      }
+                      if (mention && !busy && !uploadingRefs) {
+                        const count = mentionFiles.length
+                        if (event.key === 'ArrowDown') {
+                          event.preventDefault()
+                          if (count > 0) setMentionIndex((value) => (Math.min(value, count - 1) + 1) % count)
+                          return
+                        }
+                        if (event.key === 'ArrowUp') {
+                          event.preventDefault()
+                          if (count > 0) setMentionIndex((value) => (Math.min(value, count - 1) - 1 + count) % count)
+                          return
+                        }
+                        if (event.key === 'Escape') {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          setMention(null)
+                          setMentionFiles([])
+                          setMentionError('')
+                          return
+                        }
+                        if ((event.key === 'Enter' || event.key === 'Tab') && count > 0) {
+                          event.preventDefault()
+                          selectMentionFile(mentionFiles[Math.min(mentionIndex, count - 1)])
+                          return
+                        }
                       }
                     },
                   }),
+                  mention && !busy && !uploadingRefs
+                    ? h('div', {
+                      className: 'tz-mention-popover',
+                      ref: mentionListRef,
+                      role: 'listbox',
+                      'aria-label': t('mentionLabel'),
+                    },
+                    h('div', { className: 'tz-mention-head' },
+                      h(TriggerIcon, { size: 13 }),
+                      h('span', null, t('mentionHint'))),
+                    mentionLoading && mentionFiles.length === 0
+                      ? h('div', { className: 'tz-mention-state', role: 'status' },
+                        h('span', { className: 'tz-spinner', style: { width: '14px', height: '14px', borderWidth: '2px' } }),
+                        h('span', null, t('mentionLoading')))
+                      : mentionError
+                        ? h('div', { className: 'tz-mention-state', role: 'alert' }, t('mentionError') + mentionError)
+                        : mentionFiles.length === 0
+                          ? h('div', { className: 'tz-mention-state' }, t('mentionEmpty'))
+                          : mentionFiles.map((file, index) => h('button', {
+                            key: file.path,
+                            type: 'button',
+                            className: 'tz-mention-item',
+                            role: 'option',
+                            'aria-selected': index === Math.min(mentionIndex, mentionFiles.length - 1),
+                            title: file.path,
+                            onMouseDown: (event) => event.preventDefault(),
+                            onMouseEnter: () => setMentionIndex(index),
+                            onClick: () => selectMentionFile(file),
+                          },
+                          h('img', {
+                            className: 'tz-mention-thumb',
+                            src: fileUrl(sessionId, file.path),
+                            alt: '',
+                            onError: (event) => { event.currentTarget.style.visibility = 'hidden' },
+                          }),
+                          h('span', { className: 'tz-mention-copy' },
+                            h('span', { className: 'tz-mention-name' }, file.name),
+                            h('span', { className: 'tz-mention-path' }, file.path)),
+                          h('span', { className: 'tz-mention-size' }, formatFileSize(file.size)))))
+                    : null,
                   h('div', { className: 'tz-prompt-foot' },
                     h('p', { className: 'tz-muted' }, t('promptPasteHint')),
                     h('p', { className: 'tz-muted' }, `${prompt.length} / 4000`)),

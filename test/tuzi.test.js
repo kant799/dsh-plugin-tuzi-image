@@ -637,8 +637,9 @@ test('image studio routes enforce owner access, report status, generate, and ser
   const fileRoute = harness.routes.find((route) => route.path === '/tuzi-image/file')
   const modelsRoute = harness.routes.find((route) => route.path === '/tuzi-image/models')
   const uploadRoute = harness.routes.find((route) => route.path === '/tuzi-image/upload')
-  assert.ok(statusRoute && generateRoute && fileRoute && modelsRoute && uploadRoute)
-  assert.equal(harness.routes.length, 5)
+  const filesRoute = harness.routes.find((route) => route.path === '/tuzi-image/files')
+  assert.ok(statusRoute && generateRoute && fileRoute && modelsRoute && uploadRoute && filesRoute)
+  assert.equal(harness.routes.length, 6)
   assert.equal(statusRoute.auth, 'required')
   assert.equal(generateRoute.kind, 'exact')
 
@@ -800,6 +801,34 @@ test('image studio routes enforce owner access, report status, generate, and ser
   )
   assert.equal(invalidUploadResponse.statusCode, 400)
   assert.equal(invalidUploadResponse.json().error.code, 'TUZI_REFERENCE_UNSUPPORTED')
+
+  await mkdir(path.join(harness.cwd, 'assets'), { recursive: true })
+  await writeFile(path.join(harness.cwd, 'assets', 'another.png'), PNG_BYTES)
+  await writeFile(path.join(harness.cwd, 'assets', 'notes.txt'), 'not an image', 'utf8')
+  const filesResponse = fakeResponse()
+  await filesRoute.handler(
+    fakeRequest({ url: '/tuzi-image/files?sessionId=test-session' }),
+    filesResponse,
+    owner,
+  )
+  assert.equal(filesResponse.statusCode, 200, filesResponse.text())
+  const listedPaths = filesResponse.json().files.map((file) => file.path)
+  assert.ok(listedPaths.includes('assets/another.png'))
+  assert.ok(listedPaths.includes('studio/lighthouse.png'))
+  assert.equal(listedPaths.includes('assets/notes.txt'), false)
+  assert.equal(listedPaths.some((filePath) => filePath.startsWith('tuzi-images/references/')), false)
+
+  const filteredFilesResponse = fakeResponse()
+  await filesRoute.handler(
+    fakeRequest({ url: '/tuzi-image/files?sessionId=test-session&q=lighthouse' }),
+    filteredFilesResponse,
+    owner,
+  )
+  assert.equal(filteredFilesResponse.statusCode, 200)
+  assert.deepEqual(
+    filteredFilesResponse.json().files.map((file) => file.path),
+    ['studio/lighthouse.png'],
+  )
 
   const outsidePath = path.join(harness.root, 'outside.png')
   await writeFile(outsidePath, PNG_BYTES)

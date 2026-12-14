@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { lstat, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import {
   DEFAULT_BASE_URL,
   DEFAULT_MODEL,
@@ -24,6 +24,7 @@ const MODEL_FETCH_TIMEOUT_MS = 30_000
 const OUTPUT_DIRECTORY = 'tuzi-images'
 const STUDIO_MODELS_PATH = '/tuzi-image/models'
 const STUDIO_UPLOAD_PATH = '/tuzi-image/upload'
+const STUDIO_FILES_PATH = '/tuzi-image/files'
 const STUDIO_STATUS_PATH = '/tuzi-image/status'
 const STUDIO_GENERATE_PATH = '/tuzi-image/generate'
 const STUDIO_FILE_PATH = '/tuzi-image/file'
@@ -846,6 +847,80 @@ function decodeUploadedImage(dataBase64) {
   return { bytes, mediaType }
 }
 
+export async function listWorkspaceImages(cwd, { query = '', limit = 40 } = {}) {
+  const root = await realpath(cwd)
+  const images = []
+  let visited = 0
+  let scanned = 0
+  const maxVisited = 5000
+  const maxDepth = 8
+  const skippedDirectories = new Set(['.git', '.tuzi-skills', 'node_modules'])
+
+  async function walk(directory, depth) {
+    if (depth > maxDepth || visited >= maxVisited || images.length >= 600) return
+    let entries
+    try {
+      entries = await readdir(directory, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      if (visited >= maxVisited || images.length >= 600 || scanned >= 12000) break
+      scanned += 1
+      if (entry.isSymbolicLink()) continue
+      const fullPath = path.join(directory, entry.name)
+      if (entry.isDirectory()) {
+        const relativeDirectory = path.relative(root, fullPath).split(path.sep).join('/')
+        if (skippedDirectories.has(entry.name)
+          || entry.name.startsWith('.')
+          || relativeDirectory === `${OUTPUT_DIRECTORY}/references`) continue
+        await walk(fullPath, depth + 1)
+        continue
+      }
+      if (!entry.isFile() || !IMAGE_EXTENSIONS.includes(path.extname(entry.name).toLowerCase())) continue
+      visited += 1
+      let info
+      try {
+        info = await stat(fullPath)
+      } catch {
+        continue
+      }
+      images.push({
+        path: path.relative(root, fullPath).split(path.sep).join('/'),
+        name: entry.name,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+      })
+    }
+  }
+
+  await walk(root, 0)
+  const normalizedQuery = String(query).trim().toLowerCase()
+  const tokens = normalizedQuery.split(/\s+/u).filter(Boolean)
+  const matches = tokens.length === 0
+    ? images
+    : images.filter((image) => {
+      const haystack = image.path.toLowerCase()
+      return tokens.every((token) => haystack.includes(token))
+    })
+  matches.sort((left, right) => {
+    if (normalizedQuery) {
+      const score = (image) => {
+        const name = image.name.toLowerCase()
+        const filePath = image.path.toLowerCase()
+        if (name.startsWith(normalizedQuery)) return 0
+        if (name.includes(normalizedQuery)) return 1
+        if (filePath.startsWith(normalizedQuery)) return 2
+        return 3
+      }
+      const difference = score(left) - score(right)
+      if (difference !== 0) return difference
+    }
+    return right.mtimeMs - left.mtimeMs || left.path.localeCompare(right.path)
+  })
+  return matches.slice(0, limit).map(({ mtimeMs: _mtimeMs, ...image }) => image)
+}
+
 function registerStudioRoutes(ctx, config, tool) {
   if (typeof ctx.inject !== 'function') return
   const modelCache = new Map()
@@ -1138,6 +1213,37 @@ function registerStudioRoutes(ctx, config, tool) {
         }
       },
     }), `tuzi-image: POST ${STUDIO_UPLOAD_PATH}`)
+
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      auth: 'required',
+      path: STUDIO_FILES_PATH,
+      handler: async (req, res, peer) => {
+        if (!isOwnerPeer(peer)) {
+          sendRouteError(res, 403, 'forbidden', 'Owner access is required.')
+          return
+        }
+        if (req.method !== 'GET') {
+          res.setHeader('allow', 'GET')
+          sendRouteError(res, 405, 'method-not-allowed', 'Use GET.')
+          return
+        }
+        try {
+          const url = requestUrl(req)
+          const agent = studioAgent(ctx, url.searchParams.get('sessionId'))
+          if (!agent) {
+            sendRouteError(res, 404, 'session-not-found', 'The session is not active.')
+            return
+          }
+          const cwd = await studioWorkspace(ctx, agent)
+          const query = (url.searchParams.get('q') ?? '').slice(0, 120)
+          const files = await listWorkspaceImages(cwd, { query, limit: 40 })
+          sendJson(res, 200, { ok: true, files })
+        } catch (error) {
+          sendRouteError(res, studioErrorStatus(error), error?.code || 'studio-files-failed', errorMessage(error))
+        }
+      },
+    }), `tuzi-image: GET ${STUDIO_FILES_PATH}`)
   })
 }
 

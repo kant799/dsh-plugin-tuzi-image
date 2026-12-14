@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- Added workspace image `@` mentions inside the studio prompt. Typing `@` opens
+  a searchable workspace image list with keyboard and mouse selection.
+- Selecting a workspace image appends it to the ordered reference list (or
+  reuses an existing reference) and replaces the `@query` token with its
+  `图N` / `Image N` label.
+- Added the owner-only `/tuzi-image/files` workspace search route.
+
 ## 0.4.0
 
 - Added a pin star to each model card. Pinned models sort ahead of other
