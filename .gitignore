@@ -1,0 +1,22 @@
+# Dependencies and logs
+node_modules/
+*.log
+npm-debug.log*
+
+# Local secrets and workspace-specific Tuzi configuration
+.env
+.env.*
+!.env.example
+.tuzi-skills/*
+!.tuzi-skills/.env.example
+
+# Generated images and local test output
+tuzi-images/
+coverage/
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

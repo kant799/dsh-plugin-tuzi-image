@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <defs>
+    <clipPath id="tuzi-image-frame">
+      <rect x="5" y="7" width="26" height="22" rx="5"/>
+    </clipPath>
+  </defs>
+  <rect x="5" y="7" width="26" height="22" rx="5" fill="#3D8B8B"/>
+  <g clip-path="url(#tuzi-image-frame)">
+    <circle cx="12.5" cy="13.5" r="3" fill="#F2D58B"/>
+    <path d="M6.5 28.5 14 19l4.2 4.6 3.2-3.6 7.5 8.5Z" fill="#EAF4EC"/>
+    <path d="M18.2 24.6 21.4 21l4.8 5.4-4.6 2.1Z" fill="#B8D9D5"/>
+  </g>
+  <path d="M27.5 4.2c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5Z" fill="#E4814A"/>
+</svg>

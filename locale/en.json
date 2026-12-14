@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tuzi image generation",
+    "description": "Adds the tuzi_generate_image tool and an image studio for Tuzi API (api.tu-zi.com). The studio loads available models from Tuzi /v1/models, supports pasted or dropped reference images with explicit Image 1 / Image 2 ordering, and offers Auto size so the model can decide from the prompt and references. Set TUZI_API_KEY in the environment or .tuzi-skills/.env. Images and imported references stay inside the current workspace; existing files are never overwritten and read-only sandboxes are refused."
+  }
+}

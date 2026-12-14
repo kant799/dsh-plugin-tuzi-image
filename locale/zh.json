@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tuzi 图片生成",
+    "description": "添加 tuzi_generate_image 工具与图像工作台，通过 Tuzi API（api.tu-zi.com）生成图片。工作台从 Tuzi 上游 /v1/models 动态读取可用模型，支持在描述框粘贴或拖入参考图并按“图一、图二”顺序传入，还可选择“自动”尺寸让模型结合参考图决定。在环境变量或 .tuzi-skills/.env 中配置 TUZI_API_KEY；图片与导入的参考图都保存在当前工作区内。"
+  }
+}

@@ -1,0 +1,4 @@
+- insert:
+    - id: tuzi-image-gen
+      name: '@local/tuzi-image-gen'
+      config: {}
