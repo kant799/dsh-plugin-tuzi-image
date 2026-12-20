@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { lstat, mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
@@ -7,6 +8,7 @@ import {
   DEFAULT_MODEL,
   TuziError,
   generateTuziImage,
+  getModelFamily,
   normalizeBaseUrl,
   sniffImageMediaType,
 } from './lib/tuzi.js'
@@ -28,6 +30,7 @@ const STUDIO_FILES_PATH = '/tuzi-image/files'
 const STUDIO_STATUS_PATH = '/tuzi-image/status'
 const STUDIO_GENERATE_PATH = '/tuzi-image/generate'
 const STUDIO_FILE_PATH = '/tuzi-image/file'
+const STUDIO_REVEAL_PATH = '/tuzi-image/reveal'
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif']
 const MEDIA_EXTENSIONS = {
   'image/png': '.png',
@@ -83,13 +86,13 @@ export function normalizePluginConfig(input) {
   }
   const baseUrlValue = optionalString(config, 'baseUrl')
   const quality = optionalString(config, 'quality')
-  if (quality !== null && quality !== 'normal' && quality !== '2k') {
-    throw new Error('tuzi-image-gen: config.quality must be "normal" or "2k"')
+  if (quality !== null && !['normal', '2k', 'auto', 'low', 'medium', 'high', 'xhigh', 'max'].includes(quality)) {
+    throw new Error('tuzi-image-gen: config.quality must be normal, 2k, auto, low, medium, high, xhigh, or max')
   }
   const imageSizeValue = optionalString(config, 'imageSize')
   const imageSize = imageSizeValue === null ? null : imageSizeValue.toUpperCase()
-  if (imageSize !== null && !['1K', '2K', '4K'].includes(imageSize)) {
-    throw new Error('tuzi-image-gen: config.imageSize must be 1K, 2K, or 4K')
+  if (imageSize !== null && !['1K', '2K', '4K', '8K'].includes(imageSize)) {
+    throw new Error('tuzi-image-gen: config.imageSize must be 1K, 2K, 4K, or 8K')
   }
   const attachImage = config.attachImage ?? true
   if (typeof attachImage !== 'boolean') {
@@ -356,6 +359,9 @@ async function readReferences(cwd, referencePaths, signal) {
 }
 
 async function resolveWorkspace(ctx, exec) {
+  if (typeof exec?.workspaceRoot === 'string' && exec.workspaceRoot.trim() !== '') {
+    return realpath(exec.workspaceRoot)
+  }
   const workingDirectory = ctx.get?.('workingDirectory')
   const session = exec.agent?.session
   if (workingDirectory && session) {
@@ -379,7 +385,7 @@ function parseToolArgs(rawArgs) {
   if (typeof args.prompt !== 'string' || args.prompt.trim() === '') {
     throw new TuziError('prompt must be a non-empty string.', 'TUZI_ARGS_INVALID')
   }
-  for (const key of ['output_path', 'model', 'aspect_ratio', 'size', 'quality', 'image_size']) {
+  for (const key of ['output_path', 'model', 'aspect_ratio', 'size', 'quality', 'image_size', 'background', 'complexity']) {
     if (args[key] !== undefined && typeof args[key] !== 'string') {
       throw new TuziError(`${key} must be a string.`, 'TUZI_ARGS_INVALID')
     }
@@ -390,12 +396,15 @@ function parseToolArgs(rawArgs) {
   const aspectRatio = args.aspect_ratio?.trim() || null
   const size = args.size?.trim() || null
   const quality = args.quality?.trim() || null
-  if (quality !== null && !['normal', '2k', 'auto'].includes(quality)) {
-    throw new TuziError('quality must be "normal", "2k", or "auto".', 'TUZI_ARGS_INVALID')
+  if (quality !== null && !['normal', '2k', 'auto', 'low', 'medium', 'high', 'xhigh', 'max'].includes(quality)) {
+    throw new TuziError(
+      'quality must be "normal", "2k", "auto", "low", "medium", "high", "xhigh", or "max".',
+      'TUZI_ARGS_INVALID',
+    )
   }
   const imageSize = args.image_size?.trim().toUpperCase() || null
-  if (imageSize !== null && !['1K', '2K', '4K'].includes(imageSize)) {
-    throw new TuziError('image_size must be 1K, 2K, or 4K.', 'TUZI_ARGS_INVALID')
+  if (imageSize !== null && !['1K', '2K', '4K', '8K'].includes(imageSize)) {
+    throw new TuziError('image_size must be 1K, 2K, 4K, or 8K.', 'TUZI_ARGS_INVALID')
   }
   const references = args.reference_images ?? []
   if (!Array.isArray(references) || references.some((item) => typeof item !== 'string' || item.trim() === '')) {
@@ -409,6 +418,8 @@ function parseToolArgs(rawArgs) {
     size,
     quality,
     imageSize,
+    background: args.background?.trim() || null,
+    complexity: args.complexity?.trim() || null,
     referencePaths: references.map((item) => item.trim()),
   }
 }
@@ -477,17 +488,27 @@ export function createTuziTool(ctx, config) {
         },
         size: {
           type: 'string',
-          description: 'Optional explicit size. Pixel sizes like "2048x1152" work across families; size presets such as "2K" depend on the model family. "auto" omits the size from the Tuzi request so the model can choose from the prompt and reference images.',
+          description: 'Optional explicit size. Pixel sizes like "2048x1152" work across families; gpt-image-2.6 accepts "auto" or pixel sizes with both edges multiples of 16, aspect ratio between 1:3 and 3:1, longest side at most 3840px, and 655,360–8,294,400 total pixels. gemini-nano-banana-3 accepts a ratio such as "16:9" or an explicit pixel size; "auto" omits the size so the model chooses.',
         },
         quality: {
           type: 'string',
-          enum: ['normal', '2k', 'auto'],
-          description: 'Optional Tuzi quality preset: normal maps to 1k, 2k maps to 2k, and auto omits the resolution override so the model can choose. Only supported by certain Gemini models; image_size overrides it. Default: 2k unless configured.',
+          enum: ['normal', '2k', 'auto', 'low', 'medium', 'high', 'xhigh', 'max'],
+          description: 'Optional quality. Legacy Tuzi Gemini models use normal→1k, 2k, or auto; gpt-image-2.6 uses low, medium, high, xhigh, max, or auto. Omit or use auto to let the model choose where supported.',
         },
         image_size: {
           type: 'string',
-          enum: ['1K', '2K', '4K'],
-          description: 'Optional explicit resolution label. Overrides quality where the selected model supports it.',
+          enum: ['1K', '2K', '4K', '8K'],
+          description: 'Optional resolution label. gemini-nano-banana-3 accepts 1K, 2K, 4K, or 8K (sent as resolution); other Tuzi Gemini models use 1K–4K through their quality mapping.',
+        },
+        background: {
+          type: 'string',
+          enum: ['auto', 'opaque', 'transparent'],
+          description: 'Optional background for gpt-image-2.6 and gemini-nano-banana-3. Use transparent with PNG/WebP output; auto omits the field.',
+        },
+        complexity: {
+          type: 'string',
+          enum: ['auto', 'low', 'medium', 'high'],
+          description: 'Optional planning complexity for gpt-image-2.6 only. low, medium, or high; auto omits the field (provider default is high).',
         },
         reference_images: {
           type: 'array',
@@ -554,7 +575,7 @@ export function createTuziTool(ctx, config) {
       const cwd = await resolveWorkspace(ctx, exec)
 
       const sandboxPolicy = ctx.get?.('sandboxPolicy')
-      if (sandboxPolicy && typeof sandboxPolicy.resolve === 'function') {
+      if (!exec.workspaceRoot && sandboxPolicy && typeof sandboxPolicy.resolve === 'function') {
         const policy = sandboxPolicy.resolve(exec.agent?.session ? { session: exec.agent.session } : {})
         if (policy?.mode === 'read-only') {
           throw new TuziError(
@@ -579,17 +600,32 @@ export function createTuziTool(ctx, config) {
         || extend.default_model?.tuzi
         || envValue('TUZI_IMAGE_MODEL', fileValues)
         || DEFAULT_MODEL
-      const requestedQuality = args.quality
-        || config.quality
-        || extend.default_quality
-        || '2k'
-      const quality = requestedQuality === 'auto' ? null : requestedQuality
-      if (quality !== null && quality !== 'normal' && quality !== '2k') {
-        throw new TuziError('The configured default_quality must be "normal" or "2k".', 'TUZI_CONFIG_INVALID')
+      const modelFamily = getModelFamily(model)
+      const configuredQuality = args.quality || config.quality || extend.default_quality || null
+      let requestedQuality = configuredQuality
+        || (modelFamily === 'gpt-image-26' || modelFamily === 'nano-banana-3' ? 'auto' : '2k')
+      requestedQuality = String(requestedQuality).toLowerCase()
+      if (modelFamily === 'gpt-image-26' && !args.quality && ['normal', '2k'].includes(requestedQuality)) {
+        requestedQuality = 'auto'
       }
-      const imageSize = args.imageSize || config.imageSize || extend.default_image_size || null
-      if (imageSize !== null && !['1K', '2K', '4K'].includes(imageSize)) {
-        throw new TuziError('The configured default image size must be 1K, 2K, or 4K.', 'TUZI_CONFIG_INVALID')
+      let quality = requestedQuality === 'auto' ? null : requestedQuality
+      const qualityCode = args.quality ? 'TUZI_ARGS_INVALID' : 'TUZI_CONFIG_INVALID'
+      if (modelFamily === 'gpt-image-26') {
+        if (quality !== null && !['low', 'medium', 'high', 'xhigh', 'max'].includes(quality)) {
+          throw new TuziError('gpt-image-2.6 quality must be low, medium, high, xhigh, max, or auto.', qualityCode)
+        }
+      } else if (modelFamily === 'nano-banana-3') {
+        quality = null
+      } else if (quality !== null && !['normal', '2k'].includes(quality)) {
+        throw new TuziError('Quality for this model must be normal, 2k, or auto.', qualityCode)
+      }
+      const configuredImageSize = modelFamily === 'gpt-image-26' || args.quality === 'auto'
+        ? null
+        : (config.imageSize || extend.default_image_size || null)
+      const rawImageSize = args.imageSize || configuredImageSize || null
+      const imageSize = rawImageSize ? String(rawImageSize).toUpperCase() : null
+      if (imageSize !== null && !['1K', '2K', '4K', '8K'].includes(imageSize)) {
+        throw new TuziError('The configured default image size must be 1K, 2K, 4K, or 8K.', 'TUZI_CONFIG_INVALID')
       }
       const baseUrl = config.baseUrl || envValue('TUZI_BASE_URL', fileValues) || DEFAULT_BASE_URL
       const aspectRatio = args.aspectRatio || extend.default_aspect_ratio || null
@@ -605,6 +641,8 @@ export function createTuziTool(ctx, config) {
         size: args.size,
         quality,
         imageSize,
+        background: args.background || undefined,
+        complexity: args.complexity || undefined,
         referenceImages: references,
         signal: exec.signal,
         pollIntervalMs: config.pollIntervalMs,
@@ -718,9 +756,34 @@ async function studioWorkspace(ctx, agent) {
   return realpath(workingDirectory.get(agent.session))
 }
 
+async function studioRoot(ctx, agent, projectValue) {
+  const projectPath = typeof projectValue === 'string' ? projectValue.trim() : ''
+  if (projectPath !== '') {
+    if (!path.isAbsolute(projectPath)) {
+      throw new TuziError('The bound project folder must be an absolute path.', 'TUZI_PROJECT_INVALID')
+    }
+    let real
+    try {
+      real = await realpath(projectPath)
+    } catch {
+      throw new TuziError('The bound project folder does not exist or cannot be accessed.', 'TUZI_PROJECT_NOT_FOUND')
+    }
+    const info = await stat(real)
+    if (!info.isDirectory()) {
+      throw new TuziError('The bound project path is not a folder.', 'TUZI_PROJECT_INVALID')
+    }
+    return real
+  }
+  if (!agent) {
+    throw new TuziError('The session is not active.', 'TUZI_SESSION_NOT_FOUND')
+  }
+  return studioWorkspace(ctx, agent)
+}
+
 function studioErrorStatus(error) {
   if (!(error instanceof TuziError)) return 500
   if (error.code === 'TUZI_TIMEOUT') return 504
+  if (error.code === 'TUZI_SESSION_NOT_FOUND' || error.code === 'TUZI_PROJECT_NOT_FOUND') return 404
   if ([
     'TUZI_API_ERROR',
     'TUZI_GENERATION_FAILED',
@@ -921,6 +984,40 @@ export async function listWorkspaceImages(cwd, { query = '', limit = 40 } = {}) 
   return matches.slice(0, limit).map(({ mtimeMs: _mtimeMs, ...image }) => image)
 }
 
+function launchDetached(command, args, spawnImpl = spawn) {
+  return new Promise((resolve, reject) => {
+    let child
+    try {
+      child = spawnImpl(command, args, { detached: true, stdio: 'ignore', windowsHide: true })
+    } catch (error) {
+      reject(error)
+      return
+    }
+    let settled = false
+    child.once('error', (error) => {
+      if (settled) return
+      settled = true
+      reject(error)
+    })
+    child.once('spawn', () => {
+      if (settled) return
+      settled = true
+      child.unref()
+      resolve()
+    })
+  })
+}
+
+export async function openFileInFolder(target, { platform = process.platform, spawnImpl = spawn } = {}) {
+  if (platform === 'win32') {
+    return launchDetached('explorer.exe', ['/select,', target], spawnImpl)
+  }
+  if (platform === 'darwin') {
+    return launchDetached('open', ['-R', target], spawnImpl)
+  }
+  return launchDetached('xdg-open', [path.dirname(target)], spawnImpl)
+}
+
 function registerStudioRoutes(ctx, config, tool) {
   if (typeof ctx.inject !== 'function') return
   const modelCache = new Map()
@@ -940,13 +1037,10 @@ function registerStudioRoutes(ctx, config, tool) {
           return
         }
         try {
-          const sessionId = requestUrl(req).searchParams.get('sessionId')
+          const url = requestUrl(req)
+          const sessionId = url.searchParams.get('sessionId')
           const agent = studioAgent(ctx, sessionId)
-          if (!agent) {
-            sendRouteError(res, 404, 'session-not-found', 'The session is not active.')
-            return
-          }
-          const cwd = await studioWorkspace(ctx, agent)
+          const cwd = await studioRoot(ctx, agent, url.searchParams.get('project'))
           const fileValues = await loadEnvFiles(cwd)
           const extend = await loadExtendConfig(cwd)
           const apiKey = await resolveApiKey(ctx, config.apiKeyEnv, fileValues)
@@ -954,10 +1048,19 @@ function registerStudioRoutes(ctx, config, tool) {
             || extend.default_model?.tuzi
             || envValue('TUZI_IMAGE_MODEL', fileValues)
             || DEFAULT_MODEL
-          const quality = config.quality
-            || (['normal', '2k'].includes(extend.default_quality) ? extend.default_quality : '2k')
+          const statusFamily = getModelFamily(model)
+          const extendQuality = typeof extend.default_quality === 'string'
+            ? extend.default_quality.toLowerCase()
+            : null
+          let quality = config.quality
+            || (['normal', '2k', 'auto', 'low', 'medium', 'high', 'xhigh', 'max'].includes(extendQuality)
+              ? extendQuality
+              : null)
+          if (!quality) quality = statusFamily === 'gpt-image-26' || statusFamily === 'nano-banana-3' ? 'auto' : '2k'
+          if (statusFamily === 'gpt-image-26' && ['normal', '2k'].includes(quality)) quality = 'auto'
+          if (statusFamily === 'nano-banana-3') quality = 'auto'
           const imageSize = config.imageSize
-            || (['1K', '2K', '4K'].includes(extend.default_image_size) ? extend.default_image_size : null)
+            || (['1K', '2K', '4K', '8K'].includes(extend.default_image_size) ? extend.default_image_size : null)
           sendJson(res, 200, {
             ok: true,
             status: {
@@ -970,7 +1073,7 @@ function registerStudioRoutes(ctx, config, tool) {
             },
           })
         } catch (error) {
-          sendRouteError(res, 500, error?.code || 'studio-status-failed', errorMessage(error))
+          sendRouteError(res, studioErrorStatus(error), error?.code || 'studio-status-failed', errorMessage(error))
         }
       },
     }), `tuzi-image: GET ${STUDIO_STATUS_PATH}`)
@@ -997,14 +1100,12 @@ function registerStudioRoutes(ctx, config, tool) {
         try {
           const payload = await readBoundedJson(req, MAX_STUDIO_REQUEST_BYTES)
           const agent = studioAgent(ctx, payload?.sessionId)
-          if (!agent) {
-            sendRouteError(res, 404, 'session-not-found', 'The session is not active.')
-            return
-          }
           if (!payload?.args || typeof payload.args !== 'object' || Array.isArray(payload.args)) {
             sendRouteError(res, 400, 'invalid-request', 'args must be an object.')
             return
           }
+          const projectMode = typeof payload?.project === 'string' && payload.project.trim() !== ''
+          const cwd = await studioRoot(ctx, agent, payload?.project)
 
           controller = new AbortController()
           timer = setTimeout(() => {
@@ -1012,8 +1113,15 @@ function registerStudioRoutes(ctx, config, tool) {
           }, config.timeoutMs)
           res.on('close', onClose)
 
-          const result = await tool.execute(payload.args, { agent, signal: controller.signal })
-          const previewUrl = `${STUDIO_FILE_PATH}?sessionId=${encodeURIComponent(payload.sessionId)}&path=${encodeURIComponent(result.path)}`
+          const result = await tool.execute(
+            payload.args,
+            projectMode
+              ? { workspaceRoot: cwd, signal: controller.signal }
+              : { agent, signal: controller.signal },
+          )
+          const previewUrl = projectMode
+            ? `${STUDIO_FILE_PATH}?project=${encodeURIComponent(cwd)}&path=${encodeURIComponent(result.path)}`
+            : `${STUDIO_FILE_PATH}?sessionId=${encodeURIComponent(payload.sessionId)}&path=${encodeURIComponent(result.path)}`
           sendJson(res, 200, { ok: true, result, previewUrl })
         } catch (error) {
           if (!res.writableEnded && !res.destroyed) {
@@ -1043,16 +1151,12 @@ function registerStudioRoutes(ctx, config, tool) {
         try {
           const url = requestUrl(req)
           const agent = studioAgent(ctx, url.searchParams.get('sessionId'))
-          if (!agent) {
-            sendRouteError(res, 404, 'session-not-found', 'The session is not active.')
-            return
-          }
           const requestedPath = url.searchParams.get('path')
           if (!requestedPath) {
             sendRouteError(res, 400, 'invalid-path', 'path is required.')
             return
           }
-          const cwd = await studioWorkspace(ctx, agent)
+          const cwd = await studioRoot(ctx, agent, url.searchParams.get('project'))
           const candidate = path.isAbsolute(requestedPath)
             ? requestedPath
             : path.resolve(cwd, requestedPath)
@@ -1111,11 +1215,7 @@ function registerStudioRoutes(ctx, config, tool) {
         try {
           const url = requestUrl(req)
           const agent = studioAgent(ctx, url.searchParams.get('sessionId'))
-          if (!agent) {
-            sendRouteError(res, 404, 'session-not-found', 'The session is not active.')
-            return
-          }
-          const cwd = await studioWorkspace(ctx, agent)
+          const cwd = await studioRoot(ctx, agent, url.searchParams.get('project'))
           const fileValues = await loadEnvFiles(cwd)
           const apiKey = await resolveApiKey(ctx, config.apiKeyEnv, fileValues)
           if (!apiKey) {
@@ -1181,11 +1281,8 @@ function registerStudioRoutes(ctx, config, tool) {
         try {
           const payload = await readBoundedJson(req, MAX_STUDIO_UPLOAD_BYTES)
           const agent = studioAgent(ctx, payload?.sessionId)
-          if (!agent) {
-            sendRouteError(res, 404, 'session-not-found', 'The session is not active.')
-            return
-          }
-          const cwd = await studioWorkspace(ctx, agent)
+          const projectMode = typeof payload?.project === 'string' && payload.project.trim() !== ''
+          const cwd = await studioRoot(ctx, agent, payload?.project)
           const { bytes, mediaType } = decodeUploadedImage(payload?.dataBase64)
           const directory = path.join(cwd, OUTPUT_DIRECTORY, 'references')
           assertInside(cwd, directory, 'Reference directory')
@@ -1198,11 +1295,14 @@ function registerStudioRoutes(ctx, config, tool) {
           await writeFile(target, bytes, { flag: 'wx' })
           const relativePath = path.relative(cwd, target).split(path.sep).join('/')
           const originalName = safeReferenceName(payload?.name, path.basename(target))
+          const fileQuery = projectMode
+            ? `project=${encodeURIComponent(cwd)}`
+            : `sessionId=${encodeURIComponent(payload.sessionId)}`
           sendJson(res, 200, {
             ok: true,
             reference: {
               path: relativePath,
-              previewUrl: `${STUDIO_FILE_PATH}?sessionId=${encodeURIComponent(payload.sessionId)}&path=${encodeURIComponent(relativePath)}`,
+              previewUrl: `${STUDIO_FILE_PATH}?${fileQuery}&path=${encodeURIComponent(relativePath)}`,
               name: originalName,
               mediaType,
               bytes: bytes.byteLength,
@@ -1231,11 +1331,7 @@ function registerStudioRoutes(ctx, config, tool) {
         try {
           const url = requestUrl(req)
           const agent = studioAgent(ctx, url.searchParams.get('sessionId'))
-          if (!agent) {
-            sendRouteError(res, 404, 'session-not-found', 'The session is not active.')
-            return
-          }
-          const cwd = await studioWorkspace(ctx, agent)
+          const cwd = await studioRoot(ctx, agent, url.searchParams.get('project'))
           const query = (url.searchParams.get('q') ?? '').slice(0, 120)
           const files = await listWorkspaceImages(cwd, { query, limit: 40 })
           sendJson(res, 200, { ok: true, files })
@@ -1244,6 +1340,66 @@ function registerStudioRoutes(ctx, config, tool) {
         }
       },
     }), `tuzi-image: GET ${STUDIO_FILES_PATH}`)
+
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      auth: 'required',
+      path: STUDIO_REVEAL_PATH,
+      handler: async (req, res, peer) => {
+        if (!isOwnerPeer(peer)) {
+          sendRouteError(res, 403, 'forbidden', 'Owner access is required.')
+          return
+        }
+        if (req.method !== 'POST') {
+          res.setHeader('allow', 'POST')
+          sendRouteError(res, 405, 'method-not-allowed', 'Use POST.')
+          return
+        }
+        try {
+          const payload = await readBoundedJson(req, MAX_STUDIO_REQUEST_BYTES)
+          const agent = studioAgent(ctx, payload?.sessionId)
+          const requestedPath = payload?.path
+          if (typeof requestedPath !== 'string' || requestedPath.trim() === '') {
+            sendRouteError(res, 400, 'invalid-path', 'path is required.')
+            return
+          }
+          const cwd = await studioRoot(ctx, agent, payload?.project)
+          const candidate = path.isAbsolute(requestedPath)
+            ? requestedPath
+            : path.resolve(cwd, requestedPath)
+          let real
+          try {
+            real = await realpath(candidate)
+          } catch {
+            sendRouteError(res, 404, 'image-not-found', 'The image does not exist.')
+            return
+          }
+          if (!isInside(cwd, real)) {
+            sendRouteError(res, 403, 'path-outside-workspace', 'The image is outside the session workspace.')
+            return
+          }
+          const info = await stat(real)
+          if (!info.isFile()) {
+            sendRouteError(res, 404, 'image-not-found', 'The image does not exist.')
+            return
+          }
+          const mediaType = sniffImageMediaType(await readFile(real))
+          if (!mediaType) {
+            sendRouteError(res, 415, 'unsupported-image', 'The file is not a supported image.')
+            return
+          }
+          const reveal = ctx.get?.('tuziImageFileReveal')
+          if (reveal && typeof reveal.open === 'function') {
+            await reveal.open(real)
+          } else {
+            await openFileInFolder(real)
+          }
+          sendJson(res, 200, { ok: true })
+        } catch (error) {
+          sendRouteError(res, studioErrorStatus(error), error?.code || 'studio-reveal-failed', errorMessage(error))
+        }
+      },
+    }), `tuzi-image: POST ${STUDIO_REVEAL_PATH}`)
   })
 }
 

@@ -6,14 +6,37 @@ window.__ModuleLoader__.load({
     const { useCallback, useEffect, useMemo, useRef, useState } = React
     const NS = 'tuziImageStudio'
     const COMMON_RATIOS = ['1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3', '21:9']
+    const GPT_IMAGE_26_SIZES = [
+      'auto', '1024x1024', '1536x1024', '1024x1536', '1536x864', '864x1536',
+      '2048x2048', '2560x1440', '1440x2560', '3840x2160', '2160x3840',
+    ]
+    const GPT_IMAGE_26_QUALITIES = ['auto', 'low', 'medium', 'high', 'xhigh', 'max']
+    const GPT_IMAGE_26_COMPLEXITIES = ['auto', 'low', 'medium', 'high']
+    const NANO_BANANA_3_RATIOS = [
+      'auto', '1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3',
+      '5:4', '4:5', '21:9', '1:4', '4:1', '1:8', '8:1',
+    ]
+    const BACKGROUND_OPTIONS = ['auto', 'opaque', 'transparent']
 
     const DICTIONARY = {
       zh: {
-        trigger: '图像工作台',
-        triggerAria: '打开 Tuzi 图像工作台',
-        title: 'Tuzi 图像工作台',
-        subtitle: '从想法到画面，一站式完成图像生成',
-        close: '关闭图像工作台',
+        trigger: '画板工坊',
+        triggerAria: '打开 Tuzi 画板工坊',
+        title: 'Tuzi 画板工坊',
+        subtitle: '以项目文件夹为画板，从想法到画面',
+        close: '关闭画板工坊',
+        panelLabel: '画板工坊',
+        projectLabel: '画板项目',
+        projectBindTitle: '为画板项目绑定文件夹',
+        projectBindCopy: '选择一个本地项目文件夹作为这块画板的工作区。生成的图片、导入的参考图和 @ 引用的素材都会围绕这个文件夹保存与读取。',
+        projectBindHint: '绑定只保存在当前浏览器；可随时更换或解绑。API Key 仍由 DSH 凭据、环境变量或 .tuzi-skills/.env 提供。',
+        projectChoose: '选择项目文件夹',
+        projectOpening: '正在选择…',
+        projectBoundLabel: '画板项目文件夹',
+        projectChange: '更换文件夹',
+        projectUnbind: '解绑项目',
+        projectBindFailed: '绑定项目文件夹失败：',
+        projectUnavailable: '绑定的画板项目文件夹不可用，请重新选择文件夹。',
         modelHeading: '选择模型',
         modelHint: '按场景选择画质与速度',
         modelsLoading: '正在读取 Tuzi 上游模型…',
@@ -88,6 +111,10 @@ window.__ModuleLoader__.load({
         previewBroken: '预览加载失败，文件仍保存在工作区。',
         openOriginal: '查看原图',
         download: '下载',
+        openFolder: '打开所在文件夹',
+        revealing: '正在打开…',
+        revealed: '已在文件夹中显示',
+        revealFailed: '打开文件夹失败：',
         copyPath: '复制路径',
         copied: '路径已复制',
         copyFailed: '复制失败，请手动复制路径',
@@ -103,6 +130,7 @@ window.__ModuleLoader__.load({
         badgeChinese: '中文海报',
         badgeAsync: '异步',
         badgeCustom: '自定义',
+        badgeNew: '新适配',
         proSummary: '旗舰画质 · 成品封面与海报',
         proDetail: '人物、文字与复杂构图表现稳定，支持 1K–4K 和参考图。',
         flashSummary: '响应更快 · 草稿与批量创作',
@@ -111,6 +139,10 @@ window.__ModuleLoader__.load({
         vipDetail: '适合封面、印刷物料与大幅海报。',
         gptSummary: '指令遵循 · 参考图精修',
         gptDetail: '擅长文字渲染和图片编辑，按 GPT Image 2 规则计算尺寸。',
+        gpt26Summary: '新一代 GPT Image · 多档画质与复杂度',
+        gpt26Detail: '支持 low / medium / high / xhigh / max 画质、low–high 规划复杂度与透明背景；按 GPT-Image-2.6 的像素规则以 size 传参。',
+        nanoBanana3Summary: '1K–8K · 14 组画幅 · 透明背景',
+        nanoBanana3Detail: 'OpenAI 兼容图像接口：画幅以 size 传入，清晰度通过 resolution 传 1K/2K/4K/8K，最多支持 14 张参考图。',
         seedreamSummary: '中文海报 · 2K / 3K 输出',
         seedreamDetail: '适合中文海报与商业视觉，请使用尺寸预设。',
         asyncSummary: '后台生成 · 自动取回结果',
@@ -120,20 +152,45 @@ window.__ModuleLoader__.load({
         resolution1k: '1K 标准',
         resolution2k: '2K 高清',
         resolution4k: '4K 超清',
+        resolution8k: '8K 超清',
         qualityNormal: '标准 · 1K',
         quality2k: '高清 · 2K',
+        qualityLow: '低档',
+        qualityMedium: '中档',
+        qualityHigh: '高档',
+        qualityXhigh: '超高档',
+        qualityMax: '最高档',
+        backgroundLabel: '背景',
+        backgroundOpaque: '不透明',
+        backgroundTransparent: '透明',
+        complexityLabel: '规划复杂度',
+        complexityLow: '低',
+        complexityMedium: '中',
+        complexityHigh: '高',
         workspacePrefix: '工作区',
         errorKey: 'Tuzi API Key 尚未配置，请检查 DSH 凭据或 .tuzi-skills/.env。',
         errorReadonly: '当前是只读沙箱，请切换到可写模式后再生成。',
         errorExists: '目标文件已存在，请更换保存路径。',
-        errorRemote: '当前会话使用远程执行主机，图像工作台暂时只支持本地工作区。',
+        errorRemote: '当前会话使用远程执行主机，画板工坊暂时只支持本地项目文件夹。',
       },
       en: {
-        trigger: 'Image studio',
-        triggerAria: 'Open the Tuzi image studio',
-        title: 'Tuzi image studio',
-        subtitle: 'From idea to image, in one focused workspace',
-        close: 'Close image studio',
+        trigger: 'Canvas studio',
+        triggerAria: 'Open the Tuzi canvas studio',
+        title: 'Tuzi canvas studio',
+        subtitle: 'A project-backed canvas for turning ideas into images',
+        close: 'Close canvas studio',
+        panelLabel: 'Canvas Studio',
+        projectLabel: 'Artboard project',
+        projectBindTitle: 'Bind a folder to your artboard project',
+        projectBindCopy: 'Choose a local project folder as the canvas workspace. Generated images, imported references, and @ mentions are saved to and read from this folder.',
+        projectBindHint: 'The binding stays in this browser and can be changed or removed anytime. The API key still comes from DSH credentials, environment variables, or .tuzi-skills/.env.',
+        projectChoose: 'Choose project folder',
+        projectOpening: 'Choosing…',
+        projectBoundLabel: 'Artboard project folder',
+        projectChange: 'Change folder',
+        projectUnbind: 'Unbind project',
+        projectBindFailed: 'Could not bind the project folder: ',
+        projectUnavailable: 'The bound artboard project folder is unavailable. Choose a folder again.',
         modelHeading: 'Choose a model',
         modelHint: 'Match quality and speed to the task',
         modelsLoading: 'Loading models from Tuzi…',
@@ -208,6 +265,10 @@ window.__ModuleLoader__.load({
         previewBroken: 'Preview failed to load. The file is still saved in your workspace.',
         openOriginal: 'Open original',
         download: 'Download',
+        openFolder: 'Show in folder',
+        revealing: 'Opening…',
+        revealed: 'Revealed in folder',
+        revealFailed: 'Could not open the folder: ',
         copyPath: 'Copy path',
         copied: 'Path copied',
         copyFailed: 'Copy failed. Please copy the path manually.',
@@ -223,6 +284,7 @@ window.__ModuleLoader__.load({
         badgeChinese: 'Chinese posters',
         badgeAsync: 'Async',
         badgeCustom: 'Custom',
+        badgeNew: 'New',
         proSummary: 'Flagship quality for final art',
         proDetail: 'Strong with people, text, and complex compositions. Supports 1K–4K and reference images.',
         flashSummary: 'Faster drafts and batches',
@@ -231,6 +293,10 @@ window.__ModuleLoader__.load({
         vipDetail: 'Made for covers, print assets, and large posters.',
         gptSummary: 'Precise edits, strong text',
         gptDetail: 'Strong text rendering and image editing, with GPT Image 2 size rules.',
+        gpt26Summary: 'Next-gen GPT Image · quality and complexity',
+        gpt26Detail: 'Supports low / medium / high / xhigh / max quality, low–high planning complexity, and transparent backgrounds; sends pixel sizes using GPT-Image-2.6 constraints.',
+        nanoBanana3Summary: '1K–8K · 14 aspect ratios · transparent backgrounds',
+        nanoBanana3Detail: 'OpenAI-compatible image endpoint: aspect ratio is sent as size and resolution as 1K/2K/4K/8K; supports up to 14 reference images.',
         seedreamSummary: 'Chinese posters, 2K / 3K',
         seedreamDetail: 'Good for Chinese posters and commercial visuals. Uses size presets.',
         asyncSummary: 'Background job, auto-fetch',
@@ -240,13 +306,26 @@ window.__ModuleLoader__.load({
         resolution1k: '1K Standard',
         resolution2k: '2K HD',
         resolution4k: '4K Ultra',
+        resolution8k: '8K Ultra',
         qualityNormal: 'Standard · 1K',
         quality2k: 'HD · 2K',
+        qualityLow: 'Low',
+        qualityMedium: 'Medium',
+        qualityHigh: 'High',
+        qualityXhigh: 'XHigh',
+        qualityMax: 'Max',
+        backgroundLabel: 'Background',
+        backgroundOpaque: 'Opaque',
+        backgroundTransparent: 'Transparent',
+        complexityLabel: 'Planning complexity',
+        complexityLow: 'Low',
+        complexityMedium: 'Medium',
+        complexityHigh: 'High',
         workspacePrefix: 'Workspace',
         errorKey: 'No Tuzi API key is configured. Check DSH credentials or .tuzi-skills/.env.',
         errorReadonly: 'This session is read-only. Switch to a writable mode and try again.',
         errorExists: 'That output file already exists. Choose another path.',
-        errorRemote: 'This session uses a remote execution host. The image studio currently supports local workspaces only.',
+        errorRemote: 'This session uses a remote execution host. Canvas Studio currently supports local project folders only.',
       },
     }
 
@@ -300,6 +379,33 @@ window.__ModuleLoader__.load({
         refs: 14,
       },
       {
+        id: 'gpt-image-2.6',
+        name: 'GPT Image 2.6',
+        alias: 'OpenAI · GPT-Image-2.6',
+        glyph: 'gpt',
+        badge: 'badgeNew',
+        summary: 'gpt26Summary',
+        detail: 'gpt26Detail',
+        sizes: GPT_IMAGE_26_SIZES,
+        qualities: GPT_IMAGE_26_QUALITIES,
+        complexities: GPT_IMAGE_26_COMPLEXITIES,
+        backgrounds: BACKGROUND_OPTIONS,
+        refs: 14,
+      },
+      {
+        id: 'gemini-nano-banana-3',
+        name: 'Gemini Nano Banana 3',
+        alias: 'Google · 1K–8K',
+        glyph: 'pro',
+        badge: 'badgeNew',
+        summary: 'nanoBanana3Summary',
+        detail: 'nanoBanana3Detail',
+        ratios: NANO_BANANA_3_RATIOS,
+        resolutions: ['auto', '1K', '2K', '4K', '8K'],
+        backgrounds: BACKGROUND_OPTIONS,
+        refs: 14,
+      },
+      {
         id: 'doubao-seedream-5-0-260128',
         name: 'Seedream 5.0',
         alias: 'Doubao 5.0',
@@ -343,6 +449,8 @@ window.__ModuleLoader__.load({
       if (/^doubao-seedream-4-5-\d+$/u.test(value)) return 'seedream45'
       if (/^doubao-seedream-4-0-\d+$/u.test(value)) return 'seedream40'
       if (/^doubao-seedream-3-0-t2i-\d+$/u.test(value)) return 'seedream30'
+      if (/^gpt-image-2\.6(?:[-_]|$)/u.test(value)) return 'gpt-image-26'
+      if (/^gemini-nano-banana-3(?:[-_]|$)/u.test(value)) return 'nano-banana-3'
       if (value.includes('gpt-image')) return 'gpt-image'
       if (value.includes('gemini')) return 'gemini'
       return 'unknown'
@@ -367,6 +475,8 @@ window.__ModuleLoader__.load({
       let resolutions
       let qualities
       let sizes
+      let complexities
+      let backgrounds
       let builtIn
 
       if (family === 'seedream5') {
@@ -377,11 +487,25 @@ window.__ModuleLoader__.load({
         sizes = ['auto', '1K', '2K', '4K']
       } else if (family === 'seedream30') {
         sizes = ['auto', '1024x1024', '2048x2048']
+      } else if (family === 'gpt-image-26') {
+        sizes = GPT_IMAGE_26_SIZES
+        qualities = GPT_IMAGE_26_QUALITIES
+        complexities = GPT_IMAGE_26_COMPLEXITIES
+        backgrounds = BACKGROUND_OPTIONS
       }
 
       if (family.startsWith('seedream')) {
         glyph = 'brush'
         badge = 'badgeChinese'
+      } else if (family === 'gpt-image-26') {
+        glyph = 'gpt'
+        badge = 'badgeNew'
+      } else if (family === 'nano-banana-3') {
+        glyph = 'pro'
+        badge = 'badgeNew'
+        ratios = NANO_BANANA_3_RATIOS
+        resolutions = ['auto', '1K', '2K', '4K', '8K']
+        backgrounds = BACKGROUND_OPTIONS
       } else if (family === 'gpt-image') {
         glyph = 'gpt'
         badge = 'badgeEdit'
@@ -412,6 +536,8 @@ window.__ModuleLoader__.load({
         resolutions,
         qualities,
         sizes,
+        complexities,
+        backgrounds,
         builtIn,
         refs: family === 'seedream30' ? 0 : 14,
         ...(asyncModel ? { async: true } : {}),
@@ -424,6 +550,24 @@ window.__ModuleLoader__.load({
 .tz-overlay{position:fixed;inset:0;z-index:10040;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:color-mix(in srgb,var(--dsw-alias-bg-base) 74%,transparent);backdrop-filter:blur(12px);font-family:inherit;color:var(--dsw-alias-label-primary)}
 .tz-dialog{width:min(1160px,100%);height:min(820px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;border-radius:22px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);box-shadow:0 24px 70px color-mix(in srgb,var(--dsw-alias-border-l2) 65%,transparent);outline:none}
 .tz-dialog *{box-sizing:border-box}
+.tz-panel{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:inherit}
+.tz-panel-frame{flex:1;min-height:0;display:flex;align-items:stretch;justify-content:center;padding:14px 18px 18px;box-sizing:border-box;overflow:hidden}
+.tz-panel-frame .tz-dialog{width:100%;height:100%;max-width:none;max-height:none;border-radius:18px;box-shadow:none}
+.tz-project-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 20px;border-bottom:1px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 52%,var(--dsw-alias-bg-layer-1))}
+.tz-project-bar-info{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.tz-project-bar-icon{flex:none;display:grid;place-items:center;color:var(--dsw-alias-brand-primary)}
+.tz-project-bar-copy{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1}
+.tz-project-bar-label{flex:none;font-size:10.5px;font-weight:650;line-height:1.4;color:var(--dsw-alias-label-secondary);white-space:nowrap}
+.tz-project-bar-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:10.5px;line-height:1.4;color:var(--dsw-alias-label-secondary)}
+.tz-project-bar-actions{display:flex;align-items:center;gap:6px;flex:none}
+.tz-project-bar-actions .tz-add-btn{height:30px;padding:0 10px;font-size:11px}
+.tz-project-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:36px;box-sizing:border-box;border-radius:18px;border:1px solid var(--dsw-alias-border-l1);background:radial-gradient(120% 110% at 16% 8%,color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,var(--dsw-alias-bg-layer-1)) 0%,var(--dsw-alias-bg-layer-1) 45%,var(--dsw-alias-bg-layer-2) 100%)}
+.tz-project-empty-icon{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 13%,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-brand-primary);margin-bottom:2px}
+.tz-project-empty-title{margin:0;font-size:20px;font-weight:720;line-height:1.4;letter-spacing:-.01em}
+.tz-project-empty-copy{margin:0;max-width:560px;font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-secondary)}
+.tz-project-empty-hint{margin:2px 0 0;max-width:560px;font-size:11px;line-height:1.6;color:var(--dsw-alias-label-secondary)}
+.tz-generate.tz-project-bind-btn{flex:none;min-width:190px;height:42px;margin-top:8px;padding:0 18px}
+.tz-project-bind-btn svg{flex:none}
 .tz-header{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--dsw-alias-border-l1);background:linear-gradient(125deg,color-mix(in srgb,var(--dsw-alias-brand-primary) 12%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1) 58%)}
 .tz-brand{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-brand-primary)}
 .tz-title-wrap{min-width:0;flex:1}
@@ -569,6 +713,7 @@ window.__ModuleLoader__.load({
 .tz-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:5px 9px;border-radius:9px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;line-height:1.2;text-decoration:none;cursor:pointer}
 .tz-action-btn:hover{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1)}
 .tz-action-btn:disabled{opacity:.45;cursor:not-allowed}
+.tz-action-btn svg{flex:none}
 .tz-history{display:flex;align-items:center;gap:8px;min-height:56px}
 .tz-history-label{flex:none;font-size:11px;color:var(--dsw-alias-label-secondary);writing-mode:vertical-rl;letter-spacing:.08em}
 .tz-history-list{display:flex;gap:7px;overflow-x:auto;padding:2px 1px;scrollbar-width:thin}
@@ -597,6 +742,9 @@ window.__ModuleLoader__.load({
   .tz-left-footer{padding:12px 16px 15px}
   .tz-right{flex:none;min-height:480px;padding:16px}
   .tz-stage{min-height:340px}
+  .tz-project-bar{padding:9px 14px;flex-wrap:wrap}
+  .tz-project-bar-actions{width:100%;justify-content:flex-end}
+  .tz-project-empty{padding:24px 18px}
 }
 @media (max-width:430px){
   .tz-model-grid{gap:6px}
@@ -616,12 +764,37 @@ window.__ModuleLoader__.load({
       return items.filter(Boolean).join(' ')
     }
 
-    function fileUrl(sessionId, filePath) {
-      return `/tuzi-image/file?sessionId=${encodeURIComponent(sessionId)}&path=${encodeURIComponent(filePath)}`
+    function fileUrl(workspaceQuery, filePath) {
+      return `/tuzi-image/file?${workspaceQuery}&path=${encodeURIComponent(filePath)}`
     }
 
     const CHINESE_REF_NUMBERS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四']
     const PINNED_MODELS_STORAGE_KEY = 'tuziImageStudio:pinnedModels:v1'
+    const PROJECT_STORAGE_KEY = 'tuziImageStudio:projectBinding:v1'
+
+    function loadProjectBinding() {
+      try {
+        const raw = window.localStorage.getItem(PROJECT_STORAGE_KEY)
+        if (!raw) return null
+        const value = JSON.parse(raw)
+        if (!value || typeof value.path !== 'string' || value.path.trim() === '') return null
+        return {
+          path: value.path,
+          name: typeof value.name === 'string' && value.name.trim() ? value.name : fileNameFromPath(value.path),
+        }
+      } catch {
+        return null
+      }
+    }
+
+    function saveProjectBinding(project) {
+      try {
+        if (project) window.localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify(project))
+        else window.localStorage.removeItem(PROJECT_STORAGE_KEY)
+      } catch {
+        // The project binding remains usable for this page even when browser storage is unavailable.
+      }
+    }
 
     function fileNameFromPath(value) {
       return String(value || '').split(/[\\/]/u).pop() || 'reference'
@@ -659,6 +832,38 @@ window.__ModuleLoader__.load({
       return String(value)
     }
 
+    function resolutionText(value, t) {
+      if (value === 'auto') return t('auto')
+      if (value === '1K') return t('resolution1k')
+      if (value === '2K') return t('resolution2k')
+      if (value === '4K') return t('resolution4k')
+      return t('resolution8k')
+    }
+
+    function qualityText(value, t) {
+      if (value === 'normal') return t('qualityNormal')
+      if (value === '2k') return t('quality2k')
+      if (value === 'auto') return t('auto')
+      if (value === 'low') return t('qualityLow')
+      if (value === 'medium') return t('qualityMedium')
+      if (value === 'high') return t('qualityHigh')
+      if (value === 'xhigh') return t('qualityXhigh')
+      return t('qualityMax')
+    }
+
+    function backgroundText(value, t) {
+      if (value === 'auto') return t('auto')
+      if (value === 'opaque') return t('backgroundOpaque')
+      return t('backgroundTransparent')
+    }
+
+    function complexityText(value, t) {
+      if (value === 'auto') return t('auto')
+      if (value === 'low') return t('complexityLow')
+      if (value === 'medium') return t('complexityMedium')
+      return t('complexityHigh')
+    }
+
     function ratioDimensions(value) {
       const parts = String(value).split(':').map(Number)
       const ratio = parts[1] > 0 ? parts[0] / parts[1] : 1
@@ -682,6 +887,20 @@ window.__ModuleLoader__.load({
       h('rect', { x: 3, y: 4, width: 18, height: 16, rx: 4 }),
       h('circle', { cx: 8.3, cy: 9.2, r: 1.5, fill: 'currentColor', stroke: 'none' }),
       h('path', { d: 'M4.8 17.2 9.6 12l3.1 3.2 2.2-2.1 4.4 4.2' }))
+    }
+
+    function FolderIcon({ size = 16 }) {
+      return h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.8,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+      }, h('path', { d: 'M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z' }))
     }
 
     function ModelGlyph({ kind }) {
@@ -770,9 +989,20 @@ window.__ModuleLoader__.load({
         }, h('path', { d: 'm12 3.2 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3.2Z' }))))
     }
 
-    function Studio({ sessionId, t, getLocale, useDocumentPortal }) {
+    function Studio({
+      sessionId,
+      project,
+      panelMode = false,
+      projectBusy = false,
+      onPickProject,
+      onUnbindProject,
+      t,
+      getLocale,
+      useDocumentPortal,
+    }) {
       const Portal = useDocumentPortal()
-      const [open, setOpen] = useState(false)
+      const [openState, setOpen] = useState(false)
+      const open = panelMode || openState
       const [status, setStatus] = useState({ phase: 'idle' })
       const [models, setModels] = useState([])
       const [modelsPhase, setModelsPhase] = useState('idle')
@@ -786,6 +1016,8 @@ window.__ModuleLoader__.load({
       const [resolution, setResolution] = useState('auto')
       const [quality, setQuality] = useState('2k')
       const [size, setSize] = useState('auto')
+      const [background, setBackground] = useState('auto')
+      const [complexity, setComplexity] = useState('auto')
       const [referenceInput, setReferenceInput] = useState('')
       const [references, setReferences] = useState([])
       const [refNotice, setRefNotice] = useState('')
@@ -805,6 +1037,7 @@ window.__ModuleLoader__.load({
       const [copied, setCopied] = useState(false)
       const [previewBroken, setPreviewBroken] = useState(false)
       const [announcement, setAnnouncement] = useState('')
+      const [revealing, setRevealing] = useState(false)
       const triggerRef = useRef(null)
       const dialogRef = useRef(null)
       const promptRef = useRef(null)
@@ -815,6 +1048,10 @@ window.__ModuleLoader__.load({
       const copyTimerRef = useRef(null)
 
       const defaultModelId = status.phase === 'ready' && status.defaultModel ? status.defaultModel : null
+      const workspaceQuery = panelMode
+        ? `project=${encodeURIComponent(project.path)}`
+        : `sessionId=${encodeURIComponent(sessionId)}`
+      const workspacePayload = panelMode ? { project: project.path } : { sessionId }
       const availableModels = useMemo(() => {
         const next = models.map(deriveModel)
         const fallbackId = defaultModelId || MODELS[0].id
@@ -861,15 +1098,23 @@ window.__ModuleLoader__.load({
         if (target.resolutions) {
           setResolution(target.resolutions.includes(values.defaultImageSize) ? values.defaultImageSize : 'auto')
         }
-        if (target.qualities) setQuality(values.defaultQuality === 'normal' ? 'normal' : '2k')
+        if (target.qualities) {
+          const preferred = values.defaultQuality ? String(values.defaultQuality).toLowerCase() : ''
+          const nextQuality = preferred && target.qualities.includes(preferred)
+            ? preferred
+            : (target.qualities.includes('auto') ? 'auto' : target.qualities[0])
+          setQuality(nextQuality)
+        }
         if (target.sizes) setSize('auto')
+        if (target.backgrounds) setBackground('auto')
+        if (target.complexities) setComplexity('auto')
         return target.id
       }, [availableModels])
 
       const refreshStatus = useCallback(async () => {
         setStatus({ phase: 'loading' })
         try {
-          const response = await fetch(`/tuzi-image/status?sessionId=${encodeURIComponent(sessionId)}`, { credentials: 'same-origin' })
+          const response = await fetch(`/tuzi-image/status?${workspaceQuery}`, { credentials: 'same-origin' })
           const payload = await response.json().catch(() => null)
           if (!response.ok || !payload?.ok) throw new Error(payload?.error?.message || `HTTP ${response.status}`)
           const values = payload.status
@@ -877,14 +1122,14 @@ window.__ModuleLoader__.load({
         } catch (reason) {
           setStatus({ phase: 'error', message: reason instanceof Error ? reason.message : String(reason) })
         }
-      }, [sessionId])
+      }, [workspaceQuery])
 
       const refreshModels = useCallback(async (force = false) => {
         setModelsPhase('loading')
         setModelsError('')
         try {
           const response = await fetch(
-            `/tuzi-image/models?sessionId=${encodeURIComponent(sessionId)}&refresh=${force ? '1' : '0'}`,
+            `/tuzi-image/models?${workspaceQuery}&refresh=${force ? '1' : '0'}`,
             { credentials: 'same-origin' },
           )
           const payload = await response.json().catch(() => null)
@@ -895,16 +1140,18 @@ window.__ModuleLoader__.load({
           setModelsError(reason instanceof Error ? reason.message : String(reason))
           setModelsPhase('error')
         }
-      }, [sessionId])
+      }, [workspaceQuery])
 
       const close = useCallback(() => {
         abortRef.current?.abort()
         setMention(null)
         setMentionFiles([])
         setMentionError('')
-        setOpen(false)
-        window.setTimeout(() => triggerRef.current?.focus(), 0)
-      }, [])
+        if (!panelMode) {
+          setOpen(false)
+          window.setTimeout(() => triggerRef.current?.focus(), 0)
+        }
+      }, [panelMode])
 
       useEffect(() => {
         if (!open) return undefined
@@ -944,7 +1191,7 @@ window.__ModuleLoader__.load({
       }, [open, modelsPhase, availableModels, modelId, status.phase, status.defaultModel, initModelSelection])
 
       useEffect(() => {
-        if (!open) return undefined
+        if (!open || panelMode) return undefined
         const previousOverflow = document.body.style.overflow
         document.body.style.overflow = 'hidden'
         const onKeyDown = (event) => {
@@ -973,7 +1220,7 @@ window.__ModuleLoader__.load({
           document.body.style.overflow = previousOverflow
           document.removeEventListener('keydown', onKeyDown)
         }
-      }, [open, close])
+      }, [open, panelMode, close])
 
       useEffect(() => {
         if (!open) return undefined
@@ -1025,7 +1272,7 @@ window.__ModuleLoader__.load({
           setMentionError('')
           try {
             const response = await fetch(
-              `/tuzi-image/files?sessionId=${encodeURIComponent(sessionId)}&q=${encodeURIComponent(mention.query)}`,
+              `/tuzi-image/files?${workspaceQuery}&q=${encodeURIComponent(mention.query)}`,
               { credentials: 'same-origin', signal: controller.signal },
             )
             const payload = await response.json().catch(() => null)
@@ -1046,7 +1293,7 @@ window.__ModuleLoader__.load({
           window.clearTimeout(timer)
           controller.abort()
         }
-      }, [open, mention, busy, uploadingRefs, sessionId])
+      }, [open, mention, busy, uploadingRefs, workspaceQuery])
 
       useEffect(() => {
         if (!mention) return undefined
@@ -1061,8 +1308,10 @@ window.__ModuleLoader__.load({
         setModelId(next.id)
         if (next.ratios && !next.ratios.includes(aspect)) setAspect(next.ratios.includes('1:1') ? '1:1' : next.ratios[0])
         if (next.resolutions && !next.resolutions.includes(resolution)) setResolution(next.resolutions.includes('2K') ? '2K' : next.resolutions[0])
-        if (next.qualities && !next.qualities.includes(quality)) setQuality(next.qualities.includes('2k') ? '2k' : next.qualities[0])
-        if (next.sizes && !next.sizes.includes(size)) setSize(next.sizes.includes('2K') ? '2K' : next.sizes[0])
+        if (next.qualities && !next.qualities.includes(quality)) setQuality(next.qualities.includes('auto') ? 'auto' : (next.qualities.includes('2k') ? '2k' : next.qualities[0]))
+        if (next.sizes && !next.sizes.includes(size)) setSize(next.sizes.includes('auto') ? 'auto' : (next.sizes.includes('2K') ? '2K' : next.sizes[0]))
+        if (next.backgrounds && !next.backgrounds.includes(background)) setBackground('auto')
+        if (next.complexities && !next.complexities.includes(complexity)) setComplexity('auto')
       }
 
       const togglePin = (modelId) => {
@@ -1127,7 +1376,7 @@ window.__ModuleLoader__.load({
           index = references.length
           setReferences((previous) => [...previous, {
             path: file.path,
-            previewUrl: fileUrl(sessionId, file.path),
+            previewUrl: fileUrl(workspaceQuery, file.path),
             name: file.name || fileNameFromPath(file.path),
           }])
         }
@@ -1162,7 +1411,7 @@ window.__ModuleLoader__.load({
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            sessionId,
+            ...workspacePayload,
             name: file.name || 'clipboard-image',
             dataBase64: dataUrl,
           }),
@@ -1251,7 +1500,7 @@ window.__ModuleLoader__.load({
         }
         setReferences([...references, {
           path: value,
-          previewUrl: fileUrl(sessionId, value),
+          previewUrl: fileUrl(workspaceQuery, value),
           name: fileNameFromPath(value),
         }])
         setReferenceInput('')
@@ -1266,6 +1515,29 @@ window.__ModuleLoader__.load({
           copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600)
         } catch {
           setError(t('copyFailed'))
+        }
+      }
+
+      const openContainingFolder = async () => {
+        if (!currentResult || revealing) return
+        setError('')
+        setRevealing(true)
+        try {
+          const response = await fetch('/tuzi-image/reveal', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ ...workspacePayload, path: currentResult.path }),
+          })
+          const payload = await response.json().catch(() => null)
+          if (!response.ok || !payload?.ok) throw payload?.error || { message: `HTTP ${response.status}` }
+          setAnnouncement(t('revealed'))
+        } catch (reason) {
+          const message = t('revealFailed') + errorText(reason, t)
+          setError(message)
+          setAnnouncement(message)
+        } finally {
+          setRevealing(false)
         }
       }
 
@@ -1293,6 +1565,8 @@ window.__ModuleLoader__.load({
         }
         if (selected.qualities) args.quality = quality
         if (selected.sizes) args.size = size
+        if (selected.backgrounds && background !== 'auto') args.background = background
+        if (selected.complexities && complexity !== 'auto') args.complexity = complexity
         if (references.length > 0) args.reference_images = references.map((item) => item.path)
 
         try {
@@ -1300,7 +1574,7 @@ window.__ModuleLoader__.load({
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ sessionId, args }),
+            body: JSON.stringify({ ...workspacePayload, args }),
             signal: controller.signal,
           })
           const payload = await response.json().catch(() => null)
@@ -1345,52 +1619,58 @@ window.__ModuleLoader__.load({
         setOpen(true)
       }
 
-      return h(React.Fragment, null,
-        h('button', {
-          ref: triggerRef,
-          type: 'button',
-          className: 'tz-trigger',
-          'aria-haspopup': 'dialog',
-          'aria-expanded': open,
-          'aria-label': t('triggerAria'),
-          onClick: openDialog,
-        }, h(TriggerIcon, { size: 17 }), h('span', null, t('trigger'))),
-        open && h(Portal, null,
-          h('style', null, CSS),
-          h('div', {
-            className: 'tz-overlay',
-            onMouseDown: (event) => {
-              if (event.target === event.currentTarget) close()
-            },
-          },
-          h('section', {
-            ref: dialogRef,
-            className: 'tz-dialog',
-            role: 'dialog',
-            'aria-modal': 'true',
-            'aria-label': t('title'),
-            tabIndex: -1,
-          },
-          h('header', { className: 'tz-header' },
-            h('span', { className: 'tz-brand' }, h(TriggerIcon, { size: 23 })),
-            h('div', { className: 'tz-title-wrap' },
-              h('h2', { className: 'tz-title', id: 'tz-studio-title' }, t('title')),
-              h('p', { className: 'tz-subtitle' },
-                t('subtitle'),
-                status.phase === 'ready' && status.workspaceName
-                  ? h('span', { className: 'tz-mobile-workspace' }, ` · ${t('workspacePrefix')} ${status.workspaceName}`)
-                  : null)),
-            status.phase === 'ready' && status.workspaceName
-              ? h('span', { className: 'tz-status', 'data-tone': statusPill.tone },
-                h('span', { className: 'tz-status-dot' }),
-                h('span', null, `${t('workspacePrefix')} · ${status.workspaceName}`))
-              : null,
-            h('span', { className: 'tz-status', 'data-tone': statusPill.tone, title: statusPill.text },
+      const scopeLabel = panelMode ? t('projectLabel') : t('workspacePrefix')
+      const dialogNode = h('section', {
+        ref: dialogRef,
+        className: cls('tz-dialog', panelMode && 'tz-panel-dialog'),
+        role: panelMode ? 'region' : 'dialog',
+        ...(panelMode ? {} : { 'aria-modal': 'true' }),
+        'aria-label': t('title'),
+        tabIndex: -1,
+      },
+        h('header', { className: 'tz-header' },
+          h('span', { className: 'tz-brand' }, h(TriggerIcon, { size: 23 })),
+          h('div', { className: 'tz-title-wrap' },
+            h('h2', { className: 'tz-title', id: 'tz-studio-title' }, t('title')),
+            h('p', { className: 'tz-subtitle' },
+              t('subtitle'),
+              status.phase === 'ready' && status.workspaceName
+                ? h('span', { className: 'tz-mobile-workspace' }, ` · ${scopeLabel} ${status.workspaceName}`)
+                : null)),
+          status.phase === 'ready' && status.workspaceName
+            ? h('span', { className: 'tz-status', 'data-tone': statusPill.tone },
               h('span', { className: 'tz-status-dot' }),
-              h('span', null, statusPill.text)),
-            h('button', { type: 'button', className: 'tz-icon-btn', 'aria-label': t('close'), title: t('close'), onClick: close },
+              h('span', null, `${scopeLabel} · ${status.workspaceName}`))
+            : null,
+          h('span', { className: 'tz-status', 'data-tone': statusPill.tone, title: statusPill.text },
+            h('span', { className: 'tz-status-dot' }),
+            h('span', null, statusPill.text)),
+          panelMode
+            ? null
+            : h('button', { type: 'button', className: 'tz-icon-btn', 'aria-label': t('close'), title: t('close'), onClick: close },
               h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', 'aria-hidden': true },
                 h('path', { d: 'm6 6 12 12M18 6 6 18' })))),
+        panelMode
+          ? h('div', { className: 'tz-project-bar' },
+            h('div', { className: 'tz-project-bar-info' },
+              h('span', { className: 'tz-project-bar-icon' }, h(FolderIcon, { size: 15 })),
+              h('div', { className: 'tz-project-bar-copy' },
+                h('span', { className: 'tz-project-bar-label' }, t('projectBoundLabel')),
+                h('code', { className: 'tz-project-bar-path', title: project.path }, project.path))),
+            h('div', { className: 'tz-project-bar-actions' },
+              h('button', {
+                type: 'button',
+                className: 'tz-add-btn',
+                disabled: busy || projectBusy,
+                onClick: onPickProject,
+              }, projectBusy ? t('projectOpening') : t('projectChange')),
+              h('button', {
+                type: 'button',
+                className: 'tz-add-btn',
+                disabled: busy || projectBusy,
+                onClick: onUnbindProject,
+              }, t('projectUnbind'))))
+          : null,
           h('div', { className: 'tz-body' },
             h('div', { className: 'tz-left' },
               h('div', { className: 'tz-left-scroll' },
@@ -1571,7 +1851,7 @@ window.__ModuleLoader__.load({
                           },
                           h('img', {
                             className: 'tz-mention-thumb',
-                            src: fileUrl(sessionId, file.path),
+                            src: fileUrl(workspaceQuery, file.path),
                             alt: '',
                             onError: (event) => { event.currentTarget.style.visibility = 'hidden' },
                           }),
@@ -1624,7 +1904,7 @@ window.__ModuleLoader__.load({
                           'aria-pressed': resolution === item,
                           disabled: busy,
                           onClick: () => setResolution(item),
-                        }, t(item === 'auto' ? 'auto' : item === '1K' ? 'resolution1k' : item === '2K' ? 'resolution2k' : 'resolution4k')))))
+                        }, resolutionText(item, t)))))
                     : null,
                   selected.qualities
                     ? h('div', { className: 'tz-control-group' },
@@ -1637,20 +1917,46 @@ window.__ModuleLoader__.load({
                           'aria-pressed': quality === item,
                           disabled: busy,
                           onClick: () => setQuality(item),
-                        }, t(item === 'normal' ? 'qualityNormal' : 'quality2k')))))
+                        }, qualityText(item, t)))))
                     : null,
                   selected.sizes
                     ? h('div', { className: 'tz-control-group' },
                       h('div', { className: 'tz-control-label' }, t('sizeLabel')),
-                      h('div', { className: 'tz-segments', role: 'group', 'aria-label': t('sizeLabel') },
+                      h('div', { className: 'tz-ratio-grid', role: 'group', 'aria-label': t('sizeLabel') },
                         selected.sizes.map((item) => h('button', {
                           key: item,
                           type: 'button',
-                          className: 'tz-segment',
+                          className: 'tz-chip',
                           'aria-pressed': size === item,
                           disabled: busy,
                           onClick: () => setSize(item),
                         }, item === 'auto' ? t('auto') : item))))
+                    : null,
+                  selected.complexities
+                    ? h('div', { className: 'tz-control-group' },
+                      h('div', { className: 'tz-control-label' }, t('complexityLabel')),
+                      h('div', { className: 'tz-segments', role: 'group', 'aria-label': t('complexityLabel') },
+                        selected.complexities.map((item) => h('button', {
+                          key: item,
+                          type: 'button',
+                          className: 'tz-segment',
+                          'aria-pressed': complexity === item,
+                          disabled: busy,
+                          onClick: () => setComplexity(item),
+                        }, complexityText(item, t)))))
+                    : null,
+                  selected.backgrounds
+                    ? h('div', { className: 'tz-control-group' },
+                      h('div', { className: 'tz-control-label' }, t('backgroundLabel')),
+                      h('div', { className: 'tz-segments', role: 'group', 'aria-label': t('backgroundLabel') },
+                        selected.backgrounds.map((item) => h('button', {
+                          key: item,
+                          type: 'button',
+                          className: 'tz-segment',
+                          'aria-pressed': background === item,
+                          disabled: busy,
+                          onClick: () => setBackground(item),
+                        }, backgroundText(item, t)))))
                     : null,
                   selected.builtIn
                     ? h('div', { className: 'tz-builtin' },
@@ -1790,6 +2096,26 @@ window.__ModuleLoader__.load({
                       h('code', { className: 'tz-result-path', title: currentResult.path }, currentResult.path)),
                     h('div', { className: 'tz-result-actions' },
                       h('button', { type: 'button', className: 'tz-action-btn', disabled: busy || uploadingRefs || prompt.trim() === '' || (status.phase === 'ready' && status.keyConfigured === false), onClick: generate }, t('regenerate')),
+                      h('button', {
+                        type: 'button',
+                        className: 'tz-action-btn',
+                        disabled: revealing || busy,
+                        title: t('openFolder'),
+                        'aria-label': t('openFolder'),
+                        onClick: openContainingFolder,
+                      },
+                      h('svg', {
+                        width: 13,
+                        height: 13,
+                        viewBox: '0 0 24 24',
+                        fill: 'none',
+                        stroke: 'currentColor',
+                        strokeWidth: 1.8,
+                        strokeLinecap: 'round',
+                        strokeLinejoin: 'round',
+                        'aria-hidden': true,
+                      }, h('path', { d: 'M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-10Z' })),
+                      h('span', null, revealing ? t('revealing') : t('openFolder'))),
                       h('button', { type: 'button', className: 'tz-action-btn', onClick: copyPath }, copied ? t('copied') : t('copyPath')),
                       h('a', { className: 'tz-action-btn', href: currentResult.previewUrl, target: '_blank', rel: 'noreferrer' }, t('openOriginal')),
                       h('a', { className: 'tz-action-btn', href: currentResult.previewUrl, download: currentResult.image?.name || pathLeaf(currentResult.path) }, t('download')))))
@@ -1812,35 +2138,134 @@ window.__ModuleLoader__.load({
                 role: 'status',
                 'aria-live': 'polite',
                 'aria-atomic': true,
-              }, announcement)))))))
+              }, announcement))))
+
+      if (panelMode) {
+        return h(React.Fragment, null,
+          h('style', null, CSS),
+          h('div', { className: 'tz-panel' },
+            h('div', { className: 'tz-panel-frame' }, dialogNode)))
+      }
+
+      return h(React.Fragment, null,
+        h('button', {
+          ref: triggerRef,
+          type: 'button',
+          className: 'tz-trigger',
+          'aria-haspopup': 'dialog',
+          'aria-expanded': open,
+          'aria-label': t('triggerAria'),
+          onClick: openDialog,
+        }, h(TriggerIcon, { size: 17 }), h('span', null, t('trigger'))),
+        open && h(Portal, null,
+          h('style', null, CSS),
+          h('div', {
+            className: 'tz-overlay',
+            onMouseDown: (event) => {
+              if (event.target === event.currentTarget) close()
+            },
+          }, dialogNode)))
     }
 
     function pathLeaf(value) {
       return String(value || '').split(/[\\/]/u).pop() || 'tuzi-image'
     }
 
-    function StudioEntry(props) {
-      const t = props.t
+    function ProjectEmpty({ t, projectBusy, projectError, onPickProject }) {
+      return h('div', { className: 'tz-panel' },
+        h('style', null, CSS),
+        h('div', { className: 'tz-panel-frame' },
+          h('section', { className: 'tz-project-empty', 'aria-label': t('projectBindTitle') },
+            h('div', { className: 'tz-project-empty-icon' }, h(TriggerIcon, { size: 30 })),
+            h('h2', { className: 'tz-project-empty-title' }, t('projectBindTitle')),
+            h('p', { className: 'tz-project-empty-copy' }, t('projectBindCopy')),
+            projectError
+              ? h('div', { className: 'tz-banner tz-banner--error', role: 'alert' },
+                h('span', null, '!'), h('span', null, projectError))
+              : null,
+            h('button', {
+              type: 'button',
+              className: 'tz-generate tz-project-bind-btn',
+              disabled: projectBusy,
+              onClick: onPickProject,
+            }, h(FolderIcon, { size: 17 }), h('span', null, projectBusy ? t('projectOpening') : t('projectChoose'))),
+            h('p', { className: 'tz-project-empty-hint' }, t('projectBindHint')))))
+    }
+
+    function StudioPanel({ pickDirectory, t, getLocale, useDocumentPortal }) {
+      const [project, setProject] = useState(loadProjectBinding)
+      const [projectBusy, setProjectBusy] = useState(false)
+      const [projectError, setProjectError] = useState('')
+
+      const chooseProject = async () => {
+        if (projectBusy) return
+        setProjectError('')
+        setProjectBusy(true)
+        try {
+          const picked = await pickDirectory()
+          if (!picked) return
+          const response = await fetch(`/tuzi-image/status?project=${encodeURIComponent(picked)}`, { credentials: 'same-origin' })
+          const payload = await response.json().catch(() => null)
+          if (!response.ok || !payload?.ok) throw new Error(payload?.error?.message || `HTTP ${response.status}`)
+          const next = {
+            path: picked,
+            name: payload.status?.workspaceName || fileNameFromPath(picked),
+          }
+          saveProjectBinding(next)
+          setProject(next)
+        } catch (reason) {
+          setProjectError(t('projectBindFailed') + (reason instanceof Error ? reason.message : String(reason)))
+        } finally {
+          setProjectBusy(false)
+        }
+      }
+
+      const unbindProject = () => {
+        if (projectBusy) return
+        saveProjectBinding(null)
+        setProjectError('')
+        setProject(null)
+      }
+
+      if (!project) {
+        return h(ProjectEmpty, { t, projectBusy, projectError, onPickProject: chooseProject })
+      }
+
       return h(Studio, {
-        sessionId: props.sessionId,
+        key: project.path,
+        sessionId: '',
+        project,
+        panelMode: true,
+        projectBusy,
+        onPickProject: chooseProject,
+        onUnbindProject: unbindProject,
         t,
-        getLocale: props.getLocale,
-        useDocumentPortal: props.useDocumentPortal,
+        getLocale,
+        useDocumentPortal,
       })
     }
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'uiWorkspace'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, DICTIONARY), 'tuzi-image-studio: locale')
         const t = ctx.locale.bind(NS)
         const getLocale = () => ctx.locale.getLocale().active
-        ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-          name: 'conversation.input.left',
-          id: 'tuzi-image-studio',
-          order: 100,
-          label: t('trigger'),
-        }, (props) => h(StudioEntry, { ...props, t, getLocale })))
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: 'tuzi-artboard',
+          order: 20,
+          label: () => t('panelLabel'),
+        }, (props) => h(TriggerIcon, { size: props.size || 18 })))
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: 'tuzi-artboard',
+        }, (props) => h(StudioPanel, {
+          ...props,
+          t,
+          getLocale,
+          pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
+        })))
       },
     }
   },
